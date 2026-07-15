@@ -5,4 +5,5 @@ channels:
 - bioconda
 dependencies:
   - qiime2-tiny
+  - cleanifier >=1.3.2
   - pip
