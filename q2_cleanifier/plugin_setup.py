@@ -23,7 +23,6 @@ from q2_cleanifier._indexing import build_index, fetch_index
 from q2_cleanifier._types import CleanifierIndex
 
 citations = Citations.load("citations.bib", package="q2_cleanifier")
-cleanifier_citation = citations["Zentgraf-Schmitz-Rahmann-2025"]
 
 plugin = Plugin(
     name="cleanifier",
@@ -32,7 +31,7 @@ plugin = Plugin(
     package="q2_cleanifier",
     description=("Filter host or other contaminant reads with Cleanifier."),
     short_description="Cleanifier contamination removal for QIIME 2.",
-    citations=[cleanifier_citation],
+    citations=[citations["Zentgraf-Schmitz-Rahmann-2025"]],
 )
 
 plugin.register_semantic_types(CleanifierIndex)
@@ -56,7 +55,7 @@ plugin.methods.register_function(
     name="Fetch Cleanifier index",
     description="Download an official Cleanifier index.",
     citations=[
-        cleanifier_citation,
+        citations["Zentgraf-Schmitz-Rahmann-2025"],
         citations["Schmitz-Zentgraf-Rahmann-2025-index"],
     ],
 )
@@ -89,7 +88,7 @@ plugin.methods.register_function(
     output_descriptions={"index": "A custom Cleanifier index."},
     name="Build Cleanifier index",
     description="Build a custom contamination index.",
-    citations=[cleanifier_citation],
+    citations=[citations["Zentgraf-Schmitz-Rahmann-2025"]],
 )
 
 _filter_parameters = {
@@ -126,5 +125,5 @@ plugin.methods.register_function(
     },
     name="Filter reads",
     description="Separate reads into clean and contaminant outputs.",
-    citations=[cleanifier_citation],
+    citations=[citations["Zentgraf-Schmitz-Rahmann-2025"]],
 )
