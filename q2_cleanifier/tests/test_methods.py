@@ -6,7 +6,7 @@ from qiime2.plugin.testing import TestPluginBase
 from q2_types.feature_data import DNAFASTAFormat
 
 from q2_cleanifier._formats import CleanifierIndexDirFmt
-from q2_cleanifier._methods import build_index, fetch_index
+from q2_cleanifier._indexing import build_index, fetch_index
 
 
 class IndexMethodTests(TestPluginBase):
@@ -25,7 +25,7 @@ class IndexMethodTests(TestPluginBase):
         suffix = ".hash" if "--exact" in cmd else ".filter"
         prefix.with_suffix(suffix).write_bytes(b"payload")
 
-    @patch("q2_cleanifier._methods.run_command")
+    @patch("q2_cleanifier._utils.run_command")
     def test_fetch_index(self, mock_run):
         mock_run.side_effect = self._write_downloaded_index
 
@@ -46,7 +46,7 @@ class IndexMethodTests(TestPluginBase):
             {"capture_output": True, "text": True},
         )
 
-    @patch("q2_cleanifier._methods.run_command")
+    @patch("q2_cleanifier._utils.run_command")
     def test_build_probabilistic_index(self, mock_run):
         mock_run.side_effect = self._write_built_index
         sequences = DNAFASTAFormat(
@@ -73,7 +73,7 @@ class IndexMethodTests(TestPluginBase):
         self.assertNotIn("--exact", cmd)
         self.assertTrue((observed.path / "index.filter").is_file())
 
-    @patch("q2_cleanifier._methods.run_command")
+    @patch("q2_cleanifier._utils.run_command")
     def test_build_exact_index(self, mock_run):
         mock_run.side_effect = self._write_built_index
         sequences = DNAFASTAFormat(
@@ -86,7 +86,7 @@ class IndexMethodTests(TestPluginBase):
         self.assertIn("--exact", mock_run.call_args.args[0])
         self.assertTrue((observed.path / "index.hash").is_file())
 
-    @patch("q2_cleanifier._methods.run_command")
+    @patch("q2_cleanifier._utils.run_command")
     def test_cleanifier_failure_is_actionable(self, mock_run):
         mock_run.side_effect = subprocess.CalledProcessError(
             returncode=2,
@@ -94,12 +94,10 @@ class IndexMethodTests(TestPluginBase):
             stderr="network unavailable",
         )
 
-        with self.assertRaisesRegex(
-            RuntimeError, "exit code 2: network unavailable"
-        ):
+        with self.assertRaisesRegex(RuntimeError, "exit code 2: network unavailable"):
             fetch_index()
 
-    @patch("q2_cleanifier._methods.run_command")
+    @patch("q2_cleanifier._utils.run_command")
     def test_missing_index_output_is_reported(self, mock_run):
         with self.assertRaisesRegex(RuntimeError, "found 0"):
             fetch_index()

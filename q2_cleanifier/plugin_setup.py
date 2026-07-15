@@ -18,8 +18,8 @@ from q2_types.sample_data import SampleData
 
 from q2_cleanifier import __version__
 from q2_cleanifier._formats import CleanifierIndexDirFmt, CleanifierIndexFileFmt
-from q2_cleanifier._filter import filter_reads
-from q2_cleanifier._methods import build_index, fetch_index
+from q2_cleanifier._filtering import filter_reads
+from q2_cleanifier._indexing import build_index, fetch_index
 from q2_cleanifier._types import CleanifierIndex
 
 citations = Citations.load("citations.bib", package="q2_cleanifier")
@@ -30,9 +30,7 @@ plugin = Plugin(
     version=__version__,
     website="https://gitlab.com/rahmannlab/cleanifier",
     package="q2_cleanifier",
-    description=(
-        "Filter host or other contaminant reads with Cleanifier."
-    ),
+    description=("Filter host or other contaminant reads with Cleanifier."),
     short_description="Cleanifier contamination removal for QIIME 2.",
     citations=[cleanifier_citation],
 )
@@ -98,11 +96,16 @@ _filter_parameters = {
     "threshold": Float % Range(0, 1, inclusive_end=True),
     "threads": Int % Range(1, None),
     "sensitive": Bool,
+    "exclude": Bool,
 }
 _filter_parameter_descriptions = {
     "threshold": "Fraction of covered bases at which a read is removed.",
     "threads": "Maximum number of Cleanifier worker threads.",
     "sensitive": "Query every k-mer instead of sampling overlapping k-mers.",
+    "exclude": (
+        "Exclude reads classified as contaminants. Set this to False to "
+        "return only reads classified as contaminants."
+    ),
 }
 
 T = TypeMatch([SequencesWithQuality, PairedEndSequencesWithQuality])
@@ -120,9 +123,9 @@ plugin.methods.register_function(
     },
     parameter_descriptions=_filter_parameter_descriptions,
     output_descriptions={
-        "filtered_sequences": "Reads not classified as contaminants."
+        "filtered_sequences": ("Reads selected according to the exclude parameter.")
     },
     name="Filter reads",
-    description="Remove contaminating single- or paired-end reads.",
+    description=("Select clean or contaminating single- or paired-end reads."),
     citations=[cleanifier_citation],
 )

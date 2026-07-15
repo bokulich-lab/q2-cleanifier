@@ -1,22 +1,11 @@
 from pathlib import Path
 import shutil
-import subprocess
 import tempfile
 
 from q2_types.feature_data import DNAFASTAFormat
 
 from q2_cleanifier._formats import CleanifierIndexDirFmt
-from q2_cleanifier._utils import run_command
-
-
-def _run_cleanifier(cmd):
-    try:
-        return run_command(cmd, capture_output=True, text=True)
-    except subprocess.CalledProcessError as error:
-        detail = (error.stderr or error.stdout or "no diagnostic output").strip()
-        raise RuntimeError(
-            f"Cleanifier failed with exit code {error.returncode}: {detail}"
-        ) from error
+from q2_cleanifier._utils import _run_cleanifier
 
 
 def _find_index_pair(directory):

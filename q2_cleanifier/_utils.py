@@ -17,3 +17,13 @@ def run_command(cmd, verbose=True, **kwargs):
         print()
 
     return subprocess.run(cmd, check=True, **kwargs)
+
+
+def _run_cleanifier(cmd):
+    try:
+        return run_command(cmd, capture_output=True, text=True)
+    except subprocess.CalledProcessError as error:
+        detail = (error.stderr or error.stdout or "no diagnostic output").strip()
+        raise RuntimeError(
+            f"Cleanifier failed with exit code {error.returncode}: {detail}"
+        ) from error

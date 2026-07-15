@@ -10,6 +10,8 @@ This project will expose [Cleanifier](https://gitlab.com/rahmannlab/cleanifier) 
 - `build-index` builds a custom index from `FeatureData[Sequence]`.
 - `filter-reads` filters either `SampleData[SequencesWithQuality]` or
   `SampleData[PairedEndSequencesWithQuality]` and preserves the input type.
+  By default, contaminant reads are excluded; pass `--p-no-exclude` to return
+  the contaminant reads instead.
 
 Both index actions return the custom `CleanifierIndex` artifact class. Its
 directory format stores a normalized `index.info` file together with exactly
@@ -19,7 +21,8 @@ one `index.filter` (probabilistic) or `index.hash` (exact) data file.
 
 The tiny synthetic reference and read set in
 `q2_cleanifier/tests/data/human-readable/` is kept as plain FASTA/FASTQ so the
-host-like, microbial, and expected retained reads can be inspected directly.
+host-like, microbial, expected retained, and expected excluded reads can be
+inspected directly.
 Equivalent compressed fixtures exercise QIIME 2's single-end and paired-end
 directory formats; unit tests mock Cleanifier itself and never access the
 network or run the external executable.

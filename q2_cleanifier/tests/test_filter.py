@@ -13,7 +13,7 @@ from q2_types.per_sample_sequences import (
 )
 from q2_types.sample_data import SampleData
 
-from q2_cleanifier._filter import filter_reads
+from q2_cleanifier._filtering import filter_reads
 from q2_cleanifier._formats import CleanifierIndexDirFmt
 from q2_cleanifier._types import CleanifierIndex
 
@@ -29,9 +29,7 @@ class FilterMethodTests(TestPluginBase):
         self.paired = CasavaOneEightSingleLanePerSampleDirFmt(
             self.get_data_path("casava-paired"), mode="r"
         )
-        self.index = CleanifierIndexDirFmt(
-            self.get_data_path("index-filter"), mode="r"
-        )
+        self.index = CleanifierIndexDirFmt(self.get_data_path("index-filter"), mode="r")
 
     def _mock_cleanifier_output(self, cmd, **kwargs):
         prefix = cmd[cmd.index("--prefix") + 1]
@@ -44,10 +42,22 @@ class FilterMethodTests(TestPluginBase):
                 self.get_data_path("expected/paired-reverse.fastq.gz"),
                 f"{prefix}_2_keep.fastq.gz",
             )
+            shutil.copyfile(
+                self.get_data_path("expected/excluded-paired-forward.fastq.gz"),
+                f"{prefix}_1_filter.fastq.gz",
+            )
+            shutil.copyfile(
+                self.get_data_path("expected/excluded-paired-reverse.fastq.gz"),
+                f"{prefix}_2_filter.fastq.gz",
+            )
         else:
             shutil.copyfile(
                 self.get_data_path("expected/single.fastq.gz"),
                 f"{prefix}_keep.fastq.gz",
+            )
+            shutil.copyfile(
+                self.get_data_path("expected/excluded-single.fastq.gz"),
+                f"{prefix}_filter.fastq.gz",
             )
 
     def _assert_fastq_matches(self, observed_path, expected_name):
@@ -58,7 +68,7 @@ class FilterMethodTests(TestPluginBase):
         ).read_text()
         self.assertEqual(observed_text, expected)
 
-    @patch("q2_cleanifier._methods.run_command")
+    @patch("q2_cleanifier._utils.run_command")
     def test_filter_single(self, mock_run):
         mock_run.side_effect = self._mock_cleanifier_output
 
@@ -70,9 +80,7 @@ class FilterMethodTests(TestPluginBase):
             sensitive=True,
         )
 
-        self.assertIsInstance(
-            observed, CasavaOneEightSingleLanePerSampleDirFmt
-        )
+        self.assertIsInstance(observed, CasavaOneEightSingleLanePerSampleDirFmt)
         observed.validate()
         manifest = observed.manifest
         self.assertEqual(list(manifest.index), ["sample-a"])
@@ -84,17 +92,16 @@ class FilterMethodTests(TestPluginBase):
         self.assertEqual(cmd[cmd.index("--threshold") + 1], "0.75")
         self.assertEqual(cmd[cmd.index("--threads") + 1], "3")
         self.assertIn("--sensitive", cmd)
+        self.assertIn("--keep-host", cmd)
         self.assertNotIn("--pairs", cmd)
 
-    @patch("q2_cleanifier._methods.run_command")
+    @patch("q2_cleanifier._utils.run_command")
     def test_filter_paired(self, mock_run):
         mock_run.side_effect = self._mock_cleanifier_output
 
         observed = filter_reads(self.paired, self.index)
 
-        self.assertIsInstance(
-            observed, CasavaOneEightSingleLanePerSampleDirFmt
-        )
+        self.assertIsInstance(observed, CasavaOneEightSingleLanePerSampleDirFmt)
         observed.validate()
         manifest = observed.manifest
         self._assert_fastq_matches(
@@ -107,9 +114,39 @@ class FilterMethodTests(TestPluginBase):
         )
         cmd = mock_run.call_args.args[0]
         self.assertIn("--pairs", cmd)
+        self.assertIn("--keep-host", cmd)
         self.assertNotIn("--sensitive", cmd)
 
-    @patch("q2_cleanifier._methods.run_command")
+    @patch("q2_cleanifier._utils.run_command")
+    def test_return_excluded_single_reads(self, mock_run):
+        mock_run.side_effect = self._mock_cleanifier_output
+
+        observed = filter_reads(self.single, self.index, exclude=False)
+
+        observed.validate()
+        self._assert_fastq_matches(
+            observed.manifest.loc["sample-a", "forward"],
+            "expected-excluded-single.fastq",
+        )
+
+    @patch("q2_cleanifier._utils.run_command")
+    def test_return_excluded_paired_reads(self, mock_run):
+        mock_run.side_effect = self._mock_cleanifier_output
+
+        observed = filter_reads(self.paired, self.index, exclude=False)
+
+        observed.validate()
+        manifest = observed.manifest
+        self._assert_fastq_matches(
+            manifest.loc["sample-a", "forward"],
+            "expected-excluded-paired-forward.fastq",
+        )
+        self._assert_fastq_matches(
+            manifest.loc["sample-a", "reverse"],
+            "expected-excluded-paired-reverse.fastq",
+        )
+
+    @patch("q2_cleanifier._utils.run_command")
     def test_filter_failure_is_actionable(self, mock_run):
         mock_run.side_effect = subprocess.CalledProcessError(
             returncode=9,
@@ -120,7 +157,7 @@ class FilterMethodTests(TestPluginBase):
         with self.assertRaisesRegex(RuntimeError, "index is corrupt"):
             filter_reads(self.single, self.index)
 
-    @patch("q2_cleanifier._methods.run_command")
+    @patch("q2_cleanifier._utils.run_command")
     def test_missing_filtered_output_is_reported(self, mock_run):
         with self.assertRaisesRegex(RuntimeError, "did not produce"):
             filter_reads(self.single, self.index)
@@ -130,7 +167,7 @@ class FilterMethodTests(TestPluginBase):
         self.assertNotIn("filter_single", self.plugin.methods)
         self.assertNotIn("filter_paired", self.plugin.methods)
 
-    @patch("q2_cleanifier._methods.run_command")
+    @patch("q2_cleanifier._utils.run_command")
     def test_registered_action_preserves_single_end_type(self, mock_run):
         mock_run.side_effect = self._mock_cleanifier_output
         sequences = Artifact.import_data(
@@ -147,7 +184,7 @@ class FilterMethodTests(TestPluginBase):
 
         self.assertEqual(observed.type, SampleData[SequencesWithQuality])
 
-    @patch("q2_cleanifier._methods.run_command")
+    @patch("q2_cleanifier._utils.run_command")
     def test_registered_action_preserves_paired_end_type(self, mock_run):
         mock_run.side_effect = self._mock_cleanifier_output
         sequences = Artifact.import_data(
@@ -162,6 +199,25 @@ class FilterMethodTests(TestPluginBase):
             sequences=sequences, index=index
         ).filtered_sequences
 
-        self.assertEqual(
-            observed.type, SampleData[PairedEndSequencesWithQuality]
+        self.assertEqual(observed.type, SampleData[PairedEndSequencesWithQuality])
+
+    @patch("q2_cleanifier._utils.run_command")
+    def test_registered_action_returns_excluded_reads(self, mock_run):
+        mock_run.side_effect = self._mock_cleanifier_output
+        sequences = Artifact.import_data(
+            SampleData[SequencesWithQuality],
+            self.get_data_path("single-end"),
+        )
+        index = Artifact.import_data(
+            CleanifierIndex, self.get_data_path("index-filter")
+        )
+
+        observed = self.plugin.methods["filter_reads"](
+            sequences=sequences, index=index, exclude=False
+        ).filtered_sequences
+
+        observed_format = observed.view(CasavaOneEightSingleLanePerSampleDirFmt)
+        self._assert_fastq_matches(
+            observed_format.manifest.loc["sample-a", "forward"],
+            "expected-excluded-single.fastq",
         )

@@ -7,7 +7,7 @@ from q2_types.per_sample_sequences import (
 )
 
 from q2_cleanifier._formats import CleanifierIndexDirFmt
-from q2_cleanifier._methods import _run_cleanifier
+from q2_cleanifier._utils import _run_cleanifier
 
 
 def _input_path(sequences, value):
@@ -30,18 +30,19 @@ def filter_reads(
     threshold: float = 0.5,
     threads: int = 8,
     sensitive: bool = False,
+    exclude: bool = True,
 ) -> CasavaOneEightSingleLanePerSampleDirFmt:
+    """Return reads which are retained or removed by Cleanifier."""
     result = CasavaOneEightSingleLanePerSampleDirFmt()
     manifest = sequences.manifest
     paired = manifest["reverse"].notna().any()
+    output_group = "keep" if exclude else "filter"
 
     for sample_number, (sample_id, row) in enumerate(manifest.iterrows()):
         forward = _input_path(sequences, row["forward"])
         reverse = _input_path(sequences, row["reverse"]) if paired else None
 
-        with tempfile.TemporaryDirectory(
-            prefix="q2-cleanifier-filter-"
-        ) as tmpdir:
+        with tempfile.TemporaryDirectory(prefix="q2-cleanifier-filter-") as tmpdir:
             prefix = str(Path(tmpdir) / "filtered")
             cmd = [
                 "cleanifier",
@@ -63,6 +64,7 @@ def filter_reads(
                     "gz",
                     "--threshold",
                     str(threshold),
+                    "--keep-host",
                 ]
             )
             if sensitive:
@@ -76,9 +78,9 @@ def filter_reads(
                 read_number=1,
             )
             forward_source = (
-                f"{prefix}_1_keep.fastq.gz"
+                f"{prefix}_1_{output_group}.fastq.gz"
                 if paired
-                else f"{prefix}_keep.fastq.gz"
+                else f"{prefix}_{output_group}.fastq.gz"
             )
             _move_output(forward_source, forward_output)
 
@@ -89,6 +91,6 @@ def filter_reads(
                     lane_number=1,
                     read_number=2,
                 )
-                _move_output(f"{prefix}_2_keep.fastq.gz", reverse_output)
+                _move_output(f"{prefix}_2_{output_group}.fastq.gz", reverse_output)
 
     return result
