@@ -9,9 +9,15 @@ from qiime2.plugin import (
     Str,
 )
 from q2_types.feature_data import FeatureData, Sequence
+from q2_types.per_sample_sequences import (
+    PairedEndSequencesWithQuality,
+    SequencesWithQuality,
+)
+from q2_types.sample_data import SampleData
 
 from q2_cleanifier import __version__
 from q2_cleanifier._formats import CleanifierIndexDirFmt, CleanifierIndexFileFmt
+from q2_cleanifier._filter import filter_paired, filter_single
 from q2_cleanifier._methods import build_index, fetch_index
 from q2_cleanifier._types import CleanifierIndex
 
@@ -87,5 +93,60 @@ plugin.methods.register_function(
     output_descriptions={"index": "A custom Cleanifier index."},
     name="Build Cleanifier index",
     description="Build a custom contamination index from feature sequences.",
+    citations=[cleanifier_citation],
+)
+
+_filter_parameters = {
+    "threshold": Float % Range(0, 1, inclusive_end=True),
+    "threads": Int % Range(1, None),
+    "sensitive": Bool,
+}
+_filter_parameter_descriptions = {
+    "threshold": "Fraction of covered bases at which a read is removed.",
+    "threads": "Maximum number of Cleanifier worker threads.",
+    "sensitive": "Query every k-mer instead of sampling overlapping k-mers.",
+}
+
+plugin.methods.register_function(
+    function=filter_single,
+    inputs={
+        "demultiplexed_sequences": SampleData[SequencesWithQuality],
+        "index": CleanifierIndex,
+    },
+    parameters=_filter_parameters,
+    outputs=[("filtered_sequences", SampleData[SequencesWithQuality])],
+    input_descriptions={
+        "demultiplexed_sequences": "Single-end reads to decontaminate.",
+        "index": "Cleanifier index defining contaminant sequence content.",
+    },
+    parameter_descriptions=_filter_parameter_descriptions,
+    output_descriptions={
+        "filtered_sequences": "Reads not classified as contaminants."
+    },
+    name="Filter single-end reads",
+    description="Remove contaminating single-end reads with Cleanifier.",
+    citations=[cleanifier_citation],
+)
+
+plugin.methods.register_function(
+    function=filter_paired,
+    inputs={
+        "demultiplexed_sequences": SampleData[PairedEndSequencesWithQuality],
+        "index": CleanifierIndex,
+    },
+    parameters=_filter_parameters,
+    outputs=[
+        ("filtered_sequences", SampleData[PairedEndSequencesWithQuality])
+    ],
+    input_descriptions={
+        "demultiplexed_sequences": "Paired-end reads to decontaminate.",
+        "index": "Cleanifier index defining contaminant sequence content.",
+    },
+    parameter_descriptions=_filter_parameter_descriptions,
+    output_descriptions={
+        "filtered_sequences": "Read pairs not classified as contaminants."
+    },
+    name="Filter paired-end reads",
+    description="Remove contaminating paired-end read pairs with Cleanifier.",
     citations=[cleanifier_citation],
 )
