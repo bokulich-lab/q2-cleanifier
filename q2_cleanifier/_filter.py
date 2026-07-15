@@ -17,7 +17,9 @@ from q2_cleanifier._methods import _run_cleanifier
 
 def _input_path(reads, value):
     path = Path(value)
-    return path if path.is_absolute() else reads.path / path
+    if path.is_absolute() or path.exists():
+        return path
+    return reads.path / path
 
 
 def _copy_metadata(reads, result):
