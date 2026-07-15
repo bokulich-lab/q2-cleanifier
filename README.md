@@ -10,8 +10,8 @@ This project will expose [Cleanifier](https://gitlab.com/rahmannlab/cleanifier) 
 - `build-index` builds a custom index from `FeatureData[Sequence]`.
 - `filter-reads` filters either `SampleData[SequencesWithQuality]` or
   `SampleData[PairedEndSequencesWithQuality]` and preserves the input type.
-  By default, contaminant reads are excluded; pass `--p-no-exclude` to return
-  the contaminant reads instead.
+  It always returns both the retained reads and the reads classified as
+  contaminants.
 
 Both index actions return the custom `CleanifierIndex` artifact class. Its
 directory format stores a normalized `index.info` file together with exactly

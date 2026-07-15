@@ -60,6 +60,13 @@ class FilterMethodTests(TestPluginBase):
                 f"{prefix}_filter.fastq.gz",
             )
 
+    def _mock_filtered_output_only(self, cmd, **kwargs):
+        prefix = cmd[cmd.index("--prefix") + 1]
+        shutil.copyfile(
+            self.get_data_path("expected/single.fastq.gz"),
+            f"{prefix}_keep.fastq.gz",
+        )
+
     def _assert_fastq_matches(self, observed_path, expected_name):
         with gzip.open(observed_path, "rt") as observed:
             observed_text = observed.read()
@@ -72,7 +79,7 @@ class FilterMethodTests(TestPluginBase):
     def test_filter_single(self, mock_run):
         mock_run.side_effect = self._mock_cleanifier_output
 
-        observed = filter_reads(
+        filtered, excluded = filter_reads(
             self.single,
             self.index,
             threshold=0.75,
@@ -80,12 +87,20 @@ class FilterMethodTests(TestPluginBase):
             sensitive=True,
         )
 
-        self.assertIsInstance(observed, CasavaOneEightSingleLanePerSampleDirFmt)
-        observed.validate()
-        manifest = observed.manifest
-        self.assertEqual(list(manifest.index), ["sample-a"])
+        self.assertIsInstance(filtered, CasavaOneEightSingleLanePerSampleDirFmt)
+        self.assertIsInstance(excluded, CasavaOneEightSingleLanePerSampleDirFmt)
+        filtered.validate()
+        excluded.validate()
+        filtered_manifest = filtered.manifest
+        excluded_manifest = excluded.manifest
+        self.assertEqual(list(filtered_manifest.index), ["sample-a"])
         self._assert_fastq_matches(
-            manifest.loc["sample-a", "forward"], "expected-single.fastq"
+            filtered_manifest.loc["sample-a", "forward"],
+            "expected-single.fastq",
+        )
+        self._assert_fastq_matches(
+            excluded_manifest.loc["sample-a", "forward"],
+            "expected-excluded-single.fastq",
         )
         cmd = mock_run.call_args.args[0]
         self.assertEqual(cmd[:2], ["cleanifier", "filter"])
@@ -99,52 +114,34 @@ class FilterMethodTests(TestPluginBase):
     def test_filter_paired(self, mock_run):
         mock_run.side_effect = self._mock_cleanifier_output
 
-        observed = filter_reads(self.paired, self.index)
+        filtered, excluded = filter_reads(self.paired, self.index)
 
-        self.assertIsInstance(observed, CasavaOneEightSingleLanePerSampleDirFmt)
-        observed.validate()
-        manifest = observed.manifest
+        self.assertIsInstance(filtered, CasavaOneEightSingleLanePerSampleDirFmt)
+        self.assertIsInstance(excluded, CasavaOneEightSingleLanePerSampleDirFmt)
+        filtered.validate()
+        excluded.validate()
+        filtered_manifest = filtered.manifest
+        excluded_manifest = excluded.manifest
         self._assert_fastq_matches(
-            manifest.loc["sample-a", "forward"],
+            filtered_manifest.loc["sample-a", "forward"],
             "expected-paired-forward.fastq",
         )
         self._assert_fastq_matches(
-            manifest.loc["sample-a", "reverse"],
+            filtered_manifest.loc["sample-a", "reverse"],
             "expected-paired-reverse.fastq",
+        )
+        self._assert_fastq_matches(
+            excluded_manifest.loc["sample-a", "forward"],
+            "expected-excluded-paired-forward.fastq",
+        )
+        self._assert_fastq_matches(
+            excluded_manifest.loc["sample-a", "reverse"],
+            "expected-excluded-paired-reverse.fastq",
         )
         cmd = mock_run.call_args.args[0]
         self.assertIn("--pairs", cmd)
         self.assertIn("--keep-host", cmd)
         self.assertNotIn("--sensitive", cmd)
-
-    @patch("q2_cleanifier._utils.run_command")
-    def test_return_excluded_single_reads(self, mock_run):
-        mock_run.side_effect = self._mock_cleanifier_output
-
-        observed = filter_reads(self.single, self.index, exclude=False)
-
-        observed.validate()
-        self._assert_fastq_matches(
-            observed.manifest.loc["sample-a", "forward"],
-            "expected-excluded-single.fastq",
-        )
-
-    @patch("q2_cleanifier._utils.run_command")
-    def test_return_excluded_paired_reads(self, mock_run):
-        mock_run.side_effect = self._mock_cleanifier_output
-
-        observed = filter_reads(self.paired, self.index, exclude=False)
-
-        observed.validate()
-        manifest = observed.manifest
-        self._assert_fastq_matches(
-            manifest.loc["sample-a", "forward"],
-            "expected-excluded-paired-forward.fastq",
-        )
-        self._assert_fastq_matches(
-            manifest.loc["sample-a", "reverse"],
-            "expected-excluded-paired-reverse.fastq",
-        )
 
     @patch("q2_cleanifier._utils.run_command")
     def test_filter_failure_is_actionable(self, mock_run):
@@ -160,6 +157,13 @@ class FilterMethodTests(TestPluginBase):
     @patch("q2_cleanifier._utils.run_command")
     def test_missing_filtered_output_is_reported(self, mock_run):
         with self.assertRaisesRegex(RuntimeError, "did not produce"):
+            filter_reads(self.single, self.index)
+
+    @patch("q2_cleanifier._utils.run_command")
+    def test_missing_excluded_output_is_reported(self, mock_run):
+        mock_run.side_effect = self._mock_filtered_output_only
+
+        with self.assertRaisesRegex(RuntimeError, "_filter.fastq.gz"):
             filter_reads(self.single, self.index)
 
     def test_filter_action_is_registered(self):
@@ -178,11 +182,16 @@ class FilterMethodTests(TestPluginBase):
             CleanifierIndex, self.get_data_path("index-filter")
         )
 
-        observed = self.plugin.methods["filter_reads"](
-            sequences=sequences, index=index
-        ).filtered_sequences
+        observed = self.plugin.methods["filter_reads"](sequences=sequences, index=index)
 
-        self.assertEqual(observed.type, SampleData[SequencesWithQuality])
+        self.assertEqual(
+            observed.filtered_sequences.type,
+            SampleData[SequencesWithQuality],
+        )
+        self.assertEqual(
+            observed.excluded_sequences.type,
+            SampleData[SequencesWithQuality],
+        )
 
     @patch("q2_cleanifier._utils.run_command")
     def test_registered_action_preserves_paired_end_type(self, mock_run):
@@ -195,14 +204,19 @@ class FilterMethodTests(TestPluginBase):
             CleanifierIndex, self.get_data_path("index-filter")
         )
 
-        observed = self.plugin.methods["filter_reads"](
-            sequences=sequences, index=index
-        ).filtered_sequences
+        observed = self.plugin.methods["filter_reads"](sequences=sequences, index=index)
 
-        self.assertEqual(observed.type, SampleData[PairedEndSequencesWithQuality])
+        self.assertEqual(
+            observed.filtered_sequences.type,
+            SampleData[PairedEndSequencesWithQuality],
+        )
+        self.assertEqual(
+            observed.excluded_sequences.type,
+            SampleData[PairedEndSequencesWithQuality],
+        )
 
     @patch("q2_cleanifier._utils.run_command")
-    def test_registered_action_returns_excluded_reads(self, mock_run):
+    def test_registered_action_returns_both_outputs(self, mock_run):
         mock_run.side_effect = self._mock_cleanifier_output
         sequences = Artifact.import_data(
             SampleData[SequencesWithQuality],
@@ -212,12 +226,19 @@ class FilterMethodTests(TestPluginBase):
             CleanifierIndex, self.get_data_path("index-filter")
         )
 
-        observed = self.plugin.methods["filter_reads"](
-            sequences=sequences, index=index, exclude=False
-        ).filtered_sequences
+        observed = self.plugin.methods["filter_reads"](sequences=sequences, index=index)
 
-        observed_format = observed.view(CasavaOneEightSingleLanePerSampleDirFmt)
+        filtered_format = observed.filtered_sequences.view(
+            CasavaOneEightSingleLanePerSampleDirFmt
+        )
+        excluded_format = observed.excluded_sequences.view(
+            CasavaOneEightSingleLanePerSampleDirFmt
+        )
         self._assert_fastq_matches(
-            observed_format.manifest.loc["sample-a", "forward"],
+            filtered_format.manifest.loc["sample-a", "forward"],
+            "expected-single.fastq",
+        )
+        self._assert_fastq_matches(
+            excluded_format.manifest.loc["sample-a", "forward"],
             "expected-excluded-single.fastq",
         )

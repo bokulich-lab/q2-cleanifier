@@ -96,16 +96,11 @@ _filter_parameters = {
     "threshold": Float % Range(0, 1, inclusive_end=True),
     "threads": Int % Range(1, None),
     "sensitive": Bool,
-    "exclude": Bool,
 }
 _filter_parameter_descriptions = {
     "threshold": "Fraction of covered bases at which a read is removed.",
     "threads": "Maximum number of Cleanifier worker threads.",
     "sensitive": "Query every k-mer instead of sampling overlapping k-mers.",
-    "exclude": (
-        "Exclude reads classified as contaminants. Set this to False to "
-        "return only reads classified as contaminants."
-    ),
 }
 
 T = TypeMatch([SequencesWithQuality, PairedEndSequencesWithQuality])
@@ -116,16 +111,20 @@ plugin.methods.register_function(
         "index": CleanifierIndex,
     },
     parameters=_filter_parameters,
-    outputs=[("filtered_sequences", SampleData[T])],
+    outputs=[
+        ("filtered_sequences", SampleData[T]),
+        ("excluded_sequences", SampleData[T]),
+    ],
     input_descriptions={
         "sequences": "Single- or paired-end reads to decontaminate.",
         "index": "Cleanifier index defining contaminant sequence content.",
     },
     parameter_descriptions=_filter_parameter_descriptions,
     output_descriptions={
-        "filtered_sequences": ("Reads selected according to the exclude parameter.")
+        "filtered_sequences": "Reads not classified as contaminants.",
+        "excluded_sequences": "Reads classified as contaminants.",
     },
     name="Filter reads",
-    description=("Select clean or contaminating single- or paired-end reads."),
+    description="Separate reads into clean and contaminant outputs.",
     citations=[cleanifier_citation],
 )

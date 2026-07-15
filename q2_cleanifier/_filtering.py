@@ -30,13 +30,15 @@ def filter_reads(
     threshold: float = 0.5,
     threads: int = 8,
     sensitive: bool = False,
-    exclude: bool = True,
-) -> CasavaOneEightSingleLanePerSampleDirFmt:
-    """Return reads which are retained or removed by Cleanifier."""
-    result = CasavaOneEightSingleLanePerSampleDirFmt()
+) -> tuple[
+    CasavaOneEightSingleLanePerSampleDirFmt,
+    CasavaOneEightSingleLanePerSampleDirFmt,
+]:
+    """Return reads retained and removed by Cleanifier."""
+    filtered_result = CasavaOneEightSingleLanePerSampleDirFmt()
+    excluded_result = CasavaOneEightSingleLanePerSampleDirFmt()
     manifest = sequences.manifest
     paired = manifest["reverse"].notna().any()
-    output_group = "keep" if exclude else "filter"
 
     for sample_number, (sample_id, row) in enumerate(manifest.iterrows()):
         forward = _input_path(sequences, row["forward"])
@@ -71,26 +73,30 @@ def filter_reads(
                 cmd.append("--sensitive")
             _run_cleanifier(cmd)
 
-            forward_output = result.sequences.path_maker(
-                sample_id=sample_id,
-                barcode_id=sample_number,
-                lane_number=1,
-                read_number=1,
-            )
-            forward_source = (
-                f"{prefix}_1_{output_group}.fastq.gz"
-                if paired
-                else f"{prefix}_{output_group}.fastq.gz"
-            )
-            _move_output(forward_source, forward_output)
-
-            if paired:
-                reverse_output = result.sequences.path_maker(
+            for result, output_group in (
+                (filtered_result, "keep"),
+                (excluded_result, "filter"),
+            ):
+                forward_output = result.sequences.path_maker(
                     sample_id=sample_id,
                     barcode_id=sample_number,
                     lane_number=1,
-                    read_number=2,
+                    read_number=1,
                 )
-                _move_output(f"{prefix}_2_{output_group}.fastq.gz", reverse_output)
+                forward_source = (
+                    f"{prefix}_1_{output_group}.fastq.gz"
+                    if paired
+                    else f"{prefix}_{output_group}.fastq.gz"
+                )
+                _move_output(forward_source, forward_output)
 
-    return result
+                if paired:
+                    reverse_output = result.sequences.path_maker(
+                        sample_id=sample_id,
+                        barcode_id=sample_number,
+                        lane_number=1,
+                        read_number=2,
+                    )
+                    _move_output(f"{prefix}_2_{output_group}.fastq.gz", reverse_output)
+
+    return filtered_result, excluded_result
