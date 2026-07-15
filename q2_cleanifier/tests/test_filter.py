@@ -13,7 +13,7 @@ from q2_types.per_sample_sequences import (
 )
 from q2_types.sample_data import SampleData
 
-from q2_cleanifier._filtering import filter_reads
+from q2_cleanifier._filtering import _collate_reads, _filter_reads
 from q2_cleanifier._formats import CleanifierIndexDirFmt
 from q2_cleanifier._types import CleanifierIndex
 
@@ -28,6 +28,9 @@ class FilterMethodTests(TestPluginBase):
         )
         self.paired = CasavaOneEightSingleLanePerSampleDirFmt(
             self.get_data_path("casava-paired"), mode="r"
+        )
+        self.single_b = CasavaOneEightSingleLanePerSampleDirFmt(
+            self.get_data_path("casava-single-b"), mode="r"
         )
         self.index = CleanifierIndexDirFmt(self.get_data_path("index-filter"), mode="r")
 
@@ -79,7 +82,7 @@ class FilterMethodTests(TestPluginBase):
     def test_filter_single(self, mock_run):
         mock_run.side_effect = self._mock_cleanifier_output
 
-        filtered, excluded = filter_reads(
+        filtered, excluded = _filter_reads(
             self.single,
             self.index,
             threshold=0.75,
@@ -114,7 +117,7 @@ class FilterMethodTests(TestPluginBase):
     def test_filter_paired(self, mock_run):
         mock_run.side_effect = self._mock_cleanifier_output
 
-        filtered, excluded = filter_reads(self.paired, self.index)
+        filtered, excluded = _filter_reads(self.paired, self.index)
 
         self.assertIsInstance(filtered, CasavaOneEightSingleLanePerSampleDirFmt)
         self.assertIsInstance(excluded, CasavaOneEightSingleLanePerSampleDirFmt)
@@ -152,22 +155,39 @@ class FilterMethodTests(TestPluginBase):
         )
 
         with self.assertRaisesRegex(RuntimeError, "index is corrupt"):
-            filter_reads(self.single, self.index)
+            _filter_reads(self.single, self.index)
 
     @patch("q2_cleanifier._utils.run_command")
     def test_missing_filtered_output_is_reported(self, mock_run):
         with self.assertRaisesRegex(RuntimeError, "did not produce"):
-            filter_reads(self.single, self.index)
+            _filter_reads(self.single, self.index)
 
     @patch("q2_cleanifier._utils.run_command")
     def test_missing_excluded_output_is_reported(self, mock_run):
         mock_run.side_effect = self._mock_filtered_output_only
 
         with self.assertRaisesRegex(RuntimeError, "_filter.fastq.gz"):
-            filter_reads(self.single, self.index)
+            _filter_reads(self.single, self.index)
+
+    def test_collate_reads(self):
+        observed = _collate_reads([self.single, self.single_b])
+
+        observed.validate()
+        self.assertEqual(list(observed.manifest.index), ["sample-a", "sample-b"])
+
+    def test_collate_reads_rejects_duplicate_files(self):
+        with self.assertRaisesRegex(ValueError, "duplicate file name"):
+            _collate_reads([self.single, self.single])
+
+    def test_collate_reads_requires_a_partition(self):
+        with self.assertRaisesRegex(ValueError, "At least one"):
+            _collate_reads([])
 
     def test_filter_action_is_registered(self):
-        self.assertIn("filter_reads", self.plugin.methods)
+        self.assertIn("filter_reads", self.plugin.pipelines)
+        self.assertNotIn("filter_reads", self.plugin.methods)
+        self.assertIn("_filter_reads", self.plugin.methods)
+        self.assertIn("_collate_reads", self.plugin.methods)
         self.assertNotIn("filter_single", self.plugin.methods)
         self.assertNotIn("filter_paired", self.plugin.methods)
 
@@ -182,7 +202,9 @@ class FilterMethodTests(TestPluginBase):
             CleanifierIndex, self.get_data_path("index-filter")
         )
 
-        observed = self.plugin.methods["filter_reads"](sequences=sequences, index=index)
+        observed = self.plugin.pipelines["filter_reads"](
+            sequences=sequences, index=index
+        )
 
         self.assertEqual(
             observed.filtered_sequences.type,
@@ -204,7 +226,9 @@ class FilterMethodTests(TestPluginBase):
             CleanifierIndex, self.get_data_path("index-filter")
         )
 
-        observed = self.plugin.methods["filter_reads"](sequences=sequences, index=index)
+        observed = self.plugin.pipelines["filter_reads"](
+            sequences=sequences, index=index
+        )
 
         self.assertEqual(
             observed.filtered_sequences.type,
@@ -226,7 +250,9 @@ class FilterMethodTests(TestPluginBase):
             CleanifierIndex, self.get_data_path("index-filter")
         )
 
-        observed = self.plugin.methods["filter_reads"](sequences=sequences, index=index)
+        observed = self.plugin.pipelines["filter_reads"](
+            sequences=sequences, index=index
+        )
 
         filtered_format = observed.filtered_sequences.view(
             CasavaOneEightSingleLanePerSampleDirFmt
@@ -242,3 +268,34 @@ class FilterMethodTests(TestPluginBase):
             excluded_format.manifest.loc["sample-a", "forward"],
             "expected-excluded-single.fastq",
         )
+
+    @patch("q2_cleanifier._utils.run_command")
+    def test_registered_action_runs_with_parsl(self, mock_run):
+        mock_run.side_effect = self._mock_cleanifier_output
+        sequences = Artifact.import_data(
+            SampleData[SequencesWithQuality],
+            self.get_data_path("single-end-multiple"),
+        )
+        index = Artifact.import_data(
+            CleanifierIndex, self.get_data_path("index-filter")
+        )
+
+        with self.test_config:
+            observed = (
+                self.plugin.pipelines["filter_reads"]
+                .parallel(
+                    sequences=sequences,
+                    index=index,
+                    num_partitions=2,
+                )
+                ._result()
+            )
+
+        self.assertEqual(mock_run.call_count, 2)
+        for output in observed:
+            self.assertEqual(output.type, SampleData[SequencesWithQuality])
+            output_format = output.view(CasavaOneEightSingleLanePerSampleDirFmt)
+            self.assertEqual(
+                list(output_format.manifest.index),
+                ["sample-a", "sample-b"],
+            )

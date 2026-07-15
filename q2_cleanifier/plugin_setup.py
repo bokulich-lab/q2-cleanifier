@@ -4,6 +4,7 @@ from qiime2.plugin import (
     Citations,
     Float,
     Int,
+    List,
     Plugin,
     Range,
     Str,
@@ -18,7 +19,7 @@ from q2_types.sample_data import SampleData
 
 from q2_cleanifier import __version__
 from q2_cleanifier._formats import CleanifierIndexDirFmt, CleanifierIndexFileFmt
-from q2_cleanifier._filtering import filter_reads
+from q2_cleanifier._filtering import _collate_reads, _filter_reads, filter_reads
 from q2_cleanifier._indexing import build_index, fetch_index
 from q2_cleanifier._types import CleanifierIndex
 
@@ -98,13 +99,13 @@ _filter_parameters = {
 }
 _filter_parameter_descriptions = {
     "threshold": "Fraction of covered bases at which a read is removed.",
-    "threads": "Maximum number of Cleanifier worker threads.",
+    "threads": "Maximum Cleanifier worker threads per partition.",
     "sensitive": "Query every k-mer instead of sampling overlapping k-mers.",
 }
 
 T = TypeMatch([SequencesWithQuality, PairedEndSequencesWithQuality])
 plugin.methods.register_function(
-    function=filter_reads,
+    function=_filter_reads,
     inputs={
         "sequences": SampleData[T],
         "index": CleanifierIndex,
@@ -123,7 +124,59 @@ plugin.methods.register_function(
         "filtered_sequences": "Reads not classified as contaminants.",
         "excluded_sequences": "Reads classified as contaminants.",
     },
+    name="Filter a partition of reads",
+    description="Filter one partition into clean and contaminant outputs.",
+    citations=[citations["Zentgraf-Schmitz-Rahmann-2025"]],
+)
+
+plugin.methods.register_function(
+    function=_collate_reads,
+    inputs={"sequences": List[SampleData[T]]},
+    parameters={},
+    outputs=[("collated_sequences", SampleData[T])],
+    input_descriptions={
+        "sequences": "Sequence partitions with mutually exclusive samples."
+    },
+    output_descriptions={
+        "collated_sequences": "All sequence partitions in one artifact."
+    },
+    name="Collate sequence partitions",
+    description="Collate demultiplexed sequence partitions.",
+)
+
+plugin.pipelines.register_function(
+    function=filter_reads,
+    inputs={
+        "sequences": SampleData[T],
+        "index": CleanifierIndex,
+    },
+    parameters={
+        **_filter_parameters,
+        "num_partitions": Int % Range(1, None),
+    },
+    outputs=[
+        ("filtered_sequences", SampleData[T]),
+        ("excluded_sequences", SampleData[T]),
+    ],
+    input_descriptions={
+        "sequences": "Single- or paired-end reads to decontaminate.",
+        "index": "Cleanifier index defining contaminant sequence content.",
+    },
+    parameter_descriptions={
+        **_filter_parameter_descriptions,
+        "num_partitions": (
+            "Number of sample partitions to process independently. Defaults "
+            "to one partition per sample."
+        ),
+    },
+    output_descriptions={
+        "filtered_sequences": "Reads not classified as contaminants.",
+        "excluded_sequences": "Reads classified as contaminants.",
+    },
     name="Filter reads",
-    description="Separate reads into clean and contaminant outputs.",
+    description=(
+        "Separate reads into clean and contaminant outputs with optional "
+        "Parsl parallelization."
+    ),
     citations=[citations["Zentgraf-Schmitz-Rahmann-2025"]],
 )

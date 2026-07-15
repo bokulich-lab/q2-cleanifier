@@ -11,7 +11,10 @@ This project will expose [Cleanifier](https://gitlab.com/rahmannlab/cleanifier) 
 - `filter-reads` filters either `SampleData[SequencesWithQuality]` or
   `SampleData[PairedEndSequencesWithQuality]` and preserves the input type.
   It always returns both the retained reads and the reads classified as
-  contaminants.
+  contaminants. The action is a QIIME 2 pipeline that partitions samples for
+  execution through the configured Parsl executor. Use `--parallel` or
+  `--parallel-config` to enable parallel execution; `num_partitions` controls
+  the number of independently scheduled filtering jobs.
 
 Both index actions return the custom `CleanifierIndex` artifact class. Its
 directory format stores a normalized `index.info` file together with exactly

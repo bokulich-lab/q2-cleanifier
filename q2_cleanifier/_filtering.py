@@ -4,7 +4,9 @@ import tempfile
 
 from q2_types.per_sample_sequences import (
     CasavaOneEightSingleLanePerSampleDirFmt,
+    PairedEndSequencesWithQuality,
 )
+from q2_types.sample_data import SampleData
 
 from q2_cleanifier._formats import CleanifierIndexDirFmt
 from q2_cleanifier._utils import _run_cleanifier
@@ -24,7 +26,7 @@ def _move_output(source, destination):
     shutil.move(source, destination)
 
 
-def filter_reads(
+def _filter_reads(
     sequences: CasavaOneEightSingleLanePerSampleDirFmt,
     index: CleanifierIndexDirFmt,
     threshold: float = 0.5,
@@ -100,3 +102,61 @@ def filter_reads(
                     _move_output(f"{prefix}_2_{output_group}.fastq.gz", reverse_output)
 
     return filtered_result, excluded_result
+
+
+def _collate_reads(
+    sequences: CasavaOneEightSingleLanePerSampleDirFmt,
+) -> CasavaOneEightSingleLanePerSampleDirFmt:
+    """Collate partitioned demultiplexed reads into one directory format."""
+    if not sequences:
+        raise ValueError("At least one sequence partition is required.")
+
+    result = CasavaOneEightSingleLanePerSampleDirFmt()
+    for partition in sequences:
+        for source in partition.path.iterdir():
+            destination = result.path / source.name
+            if destination.exists():
+                raise ValueError(
+                    "Cannot collate sequence partitions containing duplicate "
+                    f"file name {source.name!r}."
+                )
+            shutil.copyfile(source, destination)
+
+    return result
+
+
+def filter_reads(
+    ctx,
+    sequences,
+    index,
+    threshold=0.5,
+    threads=8,
+    sensitive=False,
+    num_partitions=None,
+):
+    """Filter demultiplexed reads using parallelizable sample partitions."""
+    if sequences.type <= SampleData[PairedEndSequencesWithQuality]:
+        partition_action = ctx.get_action("types", "partition_samples_paired")
+    else:
+        partition_action = ctx.get_action("types", "partition_samples_single")
+
+    filter_action = ctx.get_action("cleanifier", "_filter_reads")
+    collate_action = ctx.get_action("cleanifier", "_collate_reads")
+
+    (partitions,) = partition_action(demux=sequences, num_partitions=num_partitions)
+    filtered_partitions = []
+    excluded_partitions = []
+    for partition in partitions.values():
+        filtered, excluded = filter_action(
+            sequences=partition,
+            index=index,
+            threshold=threshold,
+            threads=threads,
+            sensitive=sensitive,
+        )
+        filtered_partitions.append(filtered)
+        excluded_partitions.append(excluded)
+
+    (filtered_sequences,) = collate_action(sequences=filtered_partitions)
+    (excluded_sequences,) = collate_action(sequences=excluded_partitions)
+    return filtered_sequences, excluded_sequences
