@@ -1,0 +1,8 @@
+name: q2-cleanifier-qiime2-tiny-release
+channels:
+- https://packages.qiime2.org/qiime2/stable/tiny/released
+- conda-forge
+- bioconda
+dependencies:
+  - qiime2-tiny
+  - pip
