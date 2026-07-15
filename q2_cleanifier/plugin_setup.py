@@ -36,10 +36,10 @@ citations = Citations.load("citations.bib", package="q2_cleanifier")
 plugin = Plugin(
     name="cleanifier",
     version=__version__,
-    website="https://gitlab.com/rahmannlab/cleanifier",
+    website="https://gitlab.com/bokulich-lab/q2-cleanifier",
     package="q2_cleanifier",
-    description=("Filter host or other contaminant reads with Cleanifier."),
-    short_description="Cleanifier contamination removal for QIIME 2.",
+    description="Rachis plugin for host read removal using Cleanifier.",
+    short_description="Host read removal with Cleanifier.",
     citations=[citations["Zentgraf-Schmitz-Rahmann-2025"]],
 )
 
@@ -132,8 +132,8 @@ plugin.methods.register_function(
         "filtered_sequences": "Reads not classified as contaminants.",
         "excluded_sequences": "Reads classified as contaminants.",
     },
-    name="Filter a partition of reads",
-    description="Filter one partition into clean and contaminant outputs.",
+    name="Filter reads",
+    description="Filter reads into clean and contaminant outputs.",
     citations=[citations["Zentgraf-Schmitz-Rahmann-2025"]],
 )
 
@@ -182,9 +182,6 @@ plugin.pipelines.register_function(
         "excluded_sequences": "Reads classified as contaminants.",
     },
     name="Filter reads",
-    description=(
-        "Separate reads into clean and contaminant outputs with optional "
-        "Parsl parallelization."
-    ),
+    description=("Separate reads into clean and contaminant outputs."),
     citations=[citations["Zentgraf-Schmitz-Rahmann-2025"]],
 )

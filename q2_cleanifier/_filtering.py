@@ -38,7 +38,7 @@ def _filter_reads(
     sequences: CasavaOneEightSingleLanePerSampleDirFmt,
     index: CleanifierIndexDirFmt,
     threshold: float = 0.5,
-    threads: int = 8,
+    threads: int = 1,
     sensitive: bool = False,
 ) -> tuple[
     CasavaOneEightSingleLanePerSampleDirFmt,
@@ -138,7 +138,7 @@ def filter_reads(
     sequences,
     index,
     threshold=0.5,
-    threads=8,
+    threads=1,
     sensitive=False,
     num_partitions=None,
 ):

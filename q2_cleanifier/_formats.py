@@ -27,9 +27,7 @@ class CleanifierIndexDirFmt(model.DirectoryFormat):
     """
 
     info = model.File("index.info", format=CleanifierIndexFileFmt)
-    filter = model.File(
-        "index.filter", format=CleanifierIndexFileFmt, optional=True
-    )
+    filter = model.File("index.filter", format=CleanifierIndexFileFmt, optional=True)
     hash = model.File("index.hash", format=CleanifierIndexFileFmt, optional=True)
 
     def _validate_(self, level):
