@@ -7,6 +7,7 @@ from qiime2.plugin import (
     Plugin,
     Range,
     Str,
+    TypeMatch,
 )
 from q2_types.feature_data import FeatureData, Sequence
 from q2_types.per_sample_sequences import (
@@ -17,7 +18,7 @@ from q2_types.sample_data import SampleData
 
 from q2_cleanifier import __version__
 from q2_cleanifier._formats import CleanifierIndexDirFmt, CleanifierIndexFileFmt
-from q2_cleanifier._filter import filter_paired, filter_single
+from q2_cleanifier._filter import filter_reads
 from q2_cleanifier._methods import build_index, fetch_index
 from q2_cleanifier._types import CleanifierIndex
 
@@ -30,8 +31,7 @@ plugin = Plugin(
     website="https://gitlab.com/rahmannlab/cleanifier",
     package="q2_cleanifier",
     description=(
-        "Filter host or other contaminant reads with Cleanifier while retaining "
-        "QIIME 2 artifact typing and provenance."
+        "Filter host or other contaminant reads with Cleanifier."
     ),
     short_description="Cleanifier contamination removal for QIIME 2.",
     citations=[cleanifier_citation],
@@ -48,17 +48,15 @@ plugin.methods.register_function(
     inputs={},
     parameters={
         "version": Str % Choices("probabilistic", "exact", "ribosomal"),
-        "verify_checksum": Bool,
     },
     outputs=[("index", CleanifierIndex)],
     input_descriptions={},
     parameter_descriptions={
         "version": "Official Cleanifier index variant to download.",
-        "verify_checksum": "Verify the downloaded archive before importing it.",
     },
     output_descriptions={"index": "The downloaded Cleanifier index."},
     name="Fetch Cleanifier index",
-    description="Download an official Cleanifier index and store it as an artifact.",
+    description="Download an official Cleanifier index.",
     citations=[
         cleanifier_citation,
         citations["Schmitz-Zentgraf-Rahmann-2025-index"],
@@ -92,7 +90,7 @@ plugin.methods.register_function(
     },
     output_descriptions={"index": "A custom Cleanifier index."},
     name="Build Cleanifier index",
-    description="Build a custom contamination index from feature sequences.",
+    description="Build a custom contamination index.",
     citations=[cleanifier_citation],
 )
 
@@ -107,46 +105,24 @@ _filter_parameter_descriptions = {
     "sensitive": "Query every k-mer instead of sampling overlapping k-mers.",
 }
 
+T = TypeMatch([SequencesWithQuality, PairedEndSequencesWithQuality])
 plugin.methods.register_function(
-    function=filter_single,
+    function=filter_reads,
     inputs={
-        "demultiplexed_sequences": SampleData[SequencesWithQuality],
+        "sequences": SampleData[T],
         "index": CleanifierIndex,
     },
     parameters=_filter_parameters,
-    outputs=[("filtered_sequences", SampleData[SequencesWithQuality])],
+    outputs=[("filtered_sequences", SampleData[T])],
     input_descriptions={
-        "demultiplexed_sequences": "Single-end reads to decontaminate.",
+        "sequences": "Single- or paired-end reads to decontaminate.",
         "index": "Cleanifier index defining contaminant sequence content.",
     },
     parameter_descriptions=_filter_parameter_descriptions,
     output_descriptions={
         "filtered_sequences": "Reads not classified as contaminants."
     },
-    name="Filter single-end reads",
-    description="Remove contaminating single-end reads with Cleanifier.",
-    citations=[cleanifier_citation],
-)
-
-plugin.methods.register_function(
-    function=filter_paired,
-    inputs={
-        "demultiplexed_sequences": SampleData[PairedEndSequencesWithQuality],
-        "index": CleanifierIndex,
-    },
-    parameters=_filter_parameters,
-    outputs=[
-        ("filtered_sequences", SampleData[PairedEndSequencesWithQuality])
-    ],
-    input_descriptions={
-        "demultiplexed_sequences": "Paired-end reads to decontaminate.",
-        "index": "Cleanifier index defining contaminant sequence content.",
-    },
-    parameter_descriptions=_filter_parameter_descriptions,
-    output_descriptions={
-        "filtered_sequences": "Read pairs not classified as contaminants."
-    },
-    name="Filter paired-end reads",
-    description="Remove contaminating paired-end read pairs with Cleanifier.",
+    name="Filter reads",
+    description="Remove contaminating single- or paired-end reads.",
     citations=[cleanifier_citation],
 )

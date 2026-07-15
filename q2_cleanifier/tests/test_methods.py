@@ -29,7 +29,7 @@ class IndexMethodTests(TestPluginBase):
     def test_fetch_index(self, mock_run):
         mock_run.side_effect = self._write_downloaded_index
 
-        observed = fetch_index("probabilistic", verify_checksum=True)
+        observed = fetch_index("probabilistic")
 
         self.assertIsInstance(observed, CleanifierIndexDirFmt)
         observed.validate()
@@ -45,14 +45,6 @@ class IndexMethodTests(TestPluginBase):
             mock_run.call_args.kwargs,
             {"capture_output": True, "text": True},
         )
-
-    @patch("q2_cleanifier._methods.run_command")
-    def test_fetch_index_without_checksum(self, mock_run):
-        mock_run.side_effect = self._write_downloaded_index
-
-        fetch_index("ribosomal", verify_checksum=False)
-
-        self.assertNotIn("--checksum", mock_run.call_args.args[0])
 
     @patch("q2_cleanifier._methods.run_command")
     def test_build_probabilistic_index(self, mock_run):

@@ -8,8 +8,8 @@ This project will expose [Cleanifier](https://gitlab.com/rahmannlab/cleanifier) 
 
 - `fetch-index` downloads an official probabilistic, exact, or ribosomal index.
 - `build-index` builds a custom index from `FeatureData[Sequence]`.
-- `filter-single` filters `SampleData[SequencesWithQuality]`.
-- `filter-paired` filters `SampleData[PairedEndSequencesWithQuality]`.
+- `filter-reads` filters either `SampleData[SequencesWithQuality]` or
+  `SampleData[PairedEndSequencesWithQuality]` and preserves the input type.
 
 Both index actions return the custom `CleanifierIndex` artifact class. Its
 directory format stores a normalized `index.info` file together with exactly

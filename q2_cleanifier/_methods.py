@@ -44,14 +44,11 @@ def _normalize_index(source_directory):
     return result
 
 
-def fetch_index(
-    version: str = "probabilistic", verify_checksum: bool = True
-) -> CleanifierIndexDirFmt:
+def fetch_index(version: str = "probabilistic") -> CleanifierIndexDirFmt:
     """Download and package an official Cleanifier index."""
     with tempfile.TemporaryDirectory(prefix="q2-cleanifier-download-") as tmpdir:
         cmd = ["cleanifier", "download", "--dir", tmpdir, "--version", version]
-        if verify_checksum:
-            cmd.append("--checksum")
+        cmd.append("--checksum")
         _run_cleanifier(cmd)
         return _normalize_index(tmpdir)
 
