@@ -1,0 +1,14 @@
+name: q2-cleanifier-tiny-2026.7
+channels:
+- https://packages.qiime2.org/qiime2/2026.7/tiny/released
+- conda-forge
+- bioconda
+dependencies:
+  - qiime2
+  - q2-types
+  - q2cli
+  - cleanifier
+  - pytest
+  - pip
+  - pip:
+    - q2-cleanifier@git+https://github.com/bokulich-lab/q2-cleanifier.git@2026.7.0
